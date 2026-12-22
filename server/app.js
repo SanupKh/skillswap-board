@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 
 const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 
@@ -19,35 +21,10 @@ app.get('/api/health', (req, res) => {
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 
-// Unknown route handler
-app.use((req, res) => {
-  res.status(404).json({ success: false, message: 'Route not found' });
-});
-
-// Central error handler (expanded on Day 3)
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-
-  // Duplicate key (for example the same email registered twice at the same time)
-  if (err.code === 11000) {
-    return res
-      .status(409)
-      .json({ success: false, message: 'That value is already in use' });
-  }
-
-  // Mongoose validation errors
-  if (err.name === 'ValidationError') {
-    const message = Object.values(err.errors)
-      .map((e) => e.message)
-      .join(', ');
-    return res.status(400).json({ success: false, message });
-  }
-
-  res.status(err.statusCode || 500).json({
-    success: false,
-    message: err.message || 'Server error',
-  });
-});
+// These two must stay last
+app.use(notFound);
+app.use(errorHandler);
 
 module.exports = app;
