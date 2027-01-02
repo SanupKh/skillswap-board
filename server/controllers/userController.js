@@ -1,4 +1,5 @@
 const publicUser = require('../utils/publicUser');
+const { findMatches } = require('../services/matchService');
 
 // Remove blanks and duplicates from a skill list
 const cleanSkills = (list) => [
@@ -32,4 +33,14 @@ const updateMe = async (req, res, next) => {
   }
 };
 
-module.exports = { getMe, updateMe };
+// GET /api/users/matches  (people whose skills fit mine both ways)
+const getMatches = async (req, res, next) => {
+  try {
+    const matches = await findMatches(req.user);
+    res.json({ success: true, count: matches.length, matches });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { getMe, updateMe, getMatches };

@@ -5,6 +5,8 @@ const { REQUEST_STATUSES } = require('../utils/constants');
 const fail = (res, status, message) =>
   res.status(status).json({ success: false, message });
 
+// ---------- Day 6: send and list ----------
+
 // POST /api/requests
 const createRequest = async (req, res, next) => {
   try {
@@ -80,4 +82,89 @@ const listSent = listFor('sender', 'receiver');
 // GET /api/requests/received  requests sent to me (shows who asked)
 const listReceived = listFor('receiver', 'sender');
 
-module.exports = { createRequest, listSent, listReceived };
+// ---------- Day 8: status changes ----------
+//
+//   pending  --accept (receiver)-->  accepted  --complete (either)-->  completed
+//   pending  --decline (receiver)--> declined
+//   pending  --cancel (sender)-----> cancelled
+
+const whoMessage = {
+  receiver: (verb) => `Only the post owner can ${verb} this request`,
+  sender: (verb) => `Only the person who sent the request can ${verb} it`,
+  either: (verb) => `Only the two people in this swap can ${verb} it`,
+};
+
+const changeStatus =
+  ({ who, from, to, verb }) =>
+  async (req, res, next) => {
+    try {
+      const request = await Request.findById(req.params.id);
+      if (!request) return fail(res, 404, 'Request not found');
+
+      const me = req.user._id.toString();
+      const isSender = request.sender.toString() === me;
+      const isReceiver = request.receiver.toString() === me;
+
+      const allowed =
+        who === 'receiver'
+          ? isReceiver
+          : who === 'sender'
+          ? isSender
+          : isSender || isReceiver;
+
+      if (!allowed) return fail(res, 403, whoMessage[who](verb));
+
+      if (!from.includes(request.status)) {
+        return fail(res, 400, `Cannot ${verb} a request that is ${request.status}`);
+      }
+
+      request.status = to;
+      await request.save();
+
+      res.json({ success: true, request });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+// PATCH /api/requests/:id/accept
+const acceptRequest = changeStatus({
+  who: 'receiver',
+  from: ['pending'],
+  to: 'accepted',
+  verb: 'accept',
+});
+
+// PATCH /api/requests/:id/decline
+const declineRequest = changeStatus({
+  who: 'receiver',
+  from: ['pending'],
+  to: 'declined',
+  verb: 'decline',
+});
+
+// PATCH /api/requests/:id/cancel
+const cancelRequest = changeStatus({
+  who: 'sender',
+  from: ['pending'],
+  to: 'cancelled',
+  verb: 'cancel',
+});
+
+// PATCH /api/requests/:id/complete
+const completeRequest = changeStatus({
+  who: 'either',
+  from: ['accepted'],
+  to: 'completed',
+  verb: 'complete',
+});
+
+module.exports = {
+  createRequest,
+  listSent,
+  listReceived,
+  acceptRequest,
+  declineRequest,
+  cancelRequest,
+  completeRequest,
+};
